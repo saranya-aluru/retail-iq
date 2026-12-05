@@ -1,6 +1,7 @@
 """Small transactional operations for PostgreSQL persistence and restoration."""
 
 import logging
+from itertools import count
 
 import pandas as pd
 from sqlalchemy import select
@@ -23,6 +24,12 @@ from app.services.preprocessing import create_transaction_matrix
 
 logger = logging.getLogger(__name__)
 
+# The Render free web service runs as one process but has no durable storage.
+# These identifiers let the existing upload/analysis flow work in memory when
+# DATABASE_URL is deliberately unset. Data is lost whenever the service restarts.
+_memory_dataset_ids = count(1)
+_memory_analysis_ids = count(1)
+
 
 class PersistenceUnavailable(RuntimeError):
     """Raised when a requested database operation cannot be completed."""
@@ -36,6 +43,9 @@ def _new_session():
 
 def save_dataset(filename, report, baskets):
     """Save metadata and deduplicated baskets in one transaction."""
+    if not database_is_configured():
+        return next(_memory_dataset_ids)
+
     session = _new_session()
     try:
         with session.begin():
@@ -69,6 +79,9 @@ def save_dataset(filename, report, baskets):
 
 def save_analysis(dataset_id, request, results):
     """Persist one request and every algorithm output atomically."""
+    if not database_is_configured():
+        return next(_memory_analysis_ids)
+
     session = _new_session()
     try:
         with session.begin():

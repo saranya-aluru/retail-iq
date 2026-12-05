@@ -10,24 +10,18 @@ from google.genai import types
 # Load environment variables
 load_dotenv()
 
-API_KEY = os.getenv("GEMINI_API_KEY")
-
-if not API_KEY:
-    raise ValueError(
-        "GEMINI_API_KEY not found in backend .env file"
+def _get_client():
+    """Create the Gemini client only when a key is configured."""
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        return None
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(
+            timeout=60000,
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
     )
-
-
-# Configure Gemini client
-client = genai.Client(
-    api_key=API_KEY,
-    http_options=types.HttpOptions(
-        timeout=60000,
-        retry_options=types.HttpRetryOptions(
-            attempts=1
-        )
-    )
-)
 
 
 def generate_business_insights(
@@ -41,6 +35,13 @@ def generate_business_insights(
         return {
             "status": "success",
             "insights": "No association rules are available."
+        }
+
+    client = _get_client()
+    if client is None:
+        return {
+            "status": "error",
+            "message": "Gemini is not configured. Set GEMINI_API_KEY in the backend environment.",
         }
 
     analysis_data = {
