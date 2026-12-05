@@ -1,0 +1,24 @@
+{
+  "asset": "RetailIQ supermarket diorama",
+  "created_for": "RetailIQ frontend",
+  "external_assets": [
+    {
+      "name": "Travertine 001 (1K JPG PBR maps)",
+      "source": "https://ambientcg.com/view?id=Travertine001",
+      "license": "CC0 1.0 Universal"
+    },
+    {
+      "name": "Wood 049 (1K JPG PBR maps)",
+      "source": "https://ambientcg.com/view?id=Wood049",
+      "license": "CC0 1.0 Universal"
+    }
+  ],
+  "environment": {
+    "name": "Studio Small 09 HDRI (1K EXR)",
+    "source": "https://polyhaven.com/a/studio_small_09",
+    "license": "CC0"
+  },
+  "Blender": "5.2.5 LTS x64 portable from blender.org"
+}
+
+

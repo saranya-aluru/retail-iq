@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+pandas
+numpy
+mlxtend
+sqlalchemy
+psycopg2-binary
+python-multipart
+pydantic
+pytest
+plotly

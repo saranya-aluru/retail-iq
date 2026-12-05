@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node
+node_modules/
+dist/
+
+# Environment variables
+.env
+.env.local
+**/.env
+
+# Dataset files
+data/raw/*
+data/processed/*
+
+# IDE
+.vscode/
