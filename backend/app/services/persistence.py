@@ -1,7 +1,9 @@
 """Small transactional operations for PostgreSQL persistence and restoration."""
 
 import logging
+from datetime import datetime, timezone
 from itertools import count
+from threading import Lock
 
 import pandas as pd
 from sqlalchemy import select
@@ -29,6 +31,9 @@ logger = logging.getLogger(__name__)
 # DATABASE_URL is deliberately unset. Data is lost whenever the service restarts.
 _memory_dataset_ids = count(1)
 _memory_analysis_ids = count(1)
+_memory_lock = Lock()
+_memory_datasets = {}
+_memory_analyses = {}
 
 
 class PersistenceUnavailable(RuntimeError):
@@ -44,7 +49,21 @@ def _new_session():
 def save_dataset(filename, report, baskets):
     """Save metadata and deduplicated baskets in one transaction."""
     if not database_is_configured():
-        return next(_memory_dataset_ids)
+        with _memory_lock:
+            dataset_id = next(_memory_dataset_ids)
+            now = datetime.now(timezone.utc)
+            _memory_datasets[dataset_id] = {
+                "id": dataset_id,
+                "filename": filename,
+                "upload_timestamp": now,
+                "created_at": now,
+                "original_rows": int(report["original_rows"]),
+                "cleaned_rows": int(report["cleaned_rows"]),
+                "removed_rows": int(report["removed_rows"]),
+                "unique_transactions": int(report["unique_transactions"]),
+                "unique_products": int(report["unique_products"]),
+            }
+            return dataset_id
 
     session = _new_session()
     try:
@@ -80,7 +99,43 @@ def save_dataset(filename, report, baskets):
 def save_analysis(dataset_id, request, results):
     """Persist one request and every algorithm output atomically."""
     if not database_is_configured():
-        return next(_memory_analysis_ids)
+        with _memory_lock:
+            if dataset_id not in _memory_datasets:
+                raise PersistenceUnavailable("The active dataset no longer exists.")
+
+            analysis_id = next(_memory_analysis_ids)
+            serialized_results = {}
+            for algorithm, result in results.items():
+                itemsets, rules = _algorithm_payload_from_frames(result)
+                serialized_results[algorithm] = {
+                    "execution_time": float(result["execution_time"]),
+                    "itemsets": itemsets,
+                    "rules": rules,
+                }
+
+            _memory_analyses[analysis_id] = {
+                "id": analysis_id,
+                "dataset_id": dataset_id,
+                "algorithm": request.algorithm,
+                "parameters": {
+                    "min_support": request.min_support,
+                    "min_confidence": request.min_confidence,
+                    "min_lift": request.min_lift,
+                    "max_len": request.max_len,
+                },
+                "created_at": datetime.now(timezone.utc),
+                "algorithms": [
+                    {
+                        "algorithm": algorithm,
+                        "execution_time": float(payload["execution_time"]),
+                        "total_itemsets": len(payload["itemsets"]),
+                        "total_rules": len(payload["rules"]),
+                    }
+                    for algorithm, payload in serialized_results.items()
+                ],
+                "results": serialized_results,
+            }
+            return analysis_id
 
     session = _new_session()
     try:
@@ -152,7 +207,36 @@ def _algorithm_payload(algorithm_result):
     return itemsets, rules
 
 
+def _algorithm_payload_from_frames(result):
+    """Convert algorithm DataFrames into plain values for in-memory history."""
+    itemsets = [
+        {"products": sorted(list(row["itemsets"])), "support": float(row["support"])}
+        for _, row in result["itemsets"].iterrows()
+    ]
+    rules = [
+        {
+            "antecedents": sorted(list(row["antecedents"])),
+            "consequents": sorted(list(row["consequents"])),
+            "support": float(row["support"]),
+            "confidence": float(row["confidence"]),
+            "lift": float(row["lift"]),
+        }
+        for _, row in result["rules"].iterrows()
+    ]
+    rules.sort(key=lambda row: (row["lift"], row["confidence"], row["support"]), reverse=True)
+    return itemsets, rules
+
+
 def list_datasets():
+    if not database_is_configured():
+        with _memory_lock:
+            rows = sorted(
+                _memory_datasets.values(),
+                key=lambda row: (row["created_at"], row["id"]),
+                reverse=True,
+            )
+            return [dict(row) for row in rows]
+
     session = _new_session()
     try:
         rows = session.scalars(select(Dataset).order_by(Dataset.created_at.desc(), Dataset.id.desc())).all()
@@ -178,6 +262,25 @@ def list_datasets():
 
 
 def list_analysis_history():
+    if not database_is_configured():
+        with _memory_lock:
+            rows = sorted(
+                _memory_analyses.values(),
+                key=lambda row: (row["created_at"], row["id"]),
+                reverse=True,
+            )
+            return [
+                {
+                    "id": row["id"],
+                    "dataset_id": row["dataset_id"],
+                    "algorithm": row["algorithm"],
+                    "parameters": dict(row["parameters"]),
+                    "created_at": row["created_at"],
+                    "algorithms": [dict(item) for item in row["algorithms"]],
+                }
+                for row in rows
+            ]
+
     session = _new_session()
     try:
         rows = session.scalars(
@@ -217,6 +320,23 @@ def list_analysis_history():
 
 
 def get_analysis_results(analysis_id):
+    if not database_is_configured():
+        with _memory_lock:
+            row = _memory_analyses.get(analysis_id)
+            if row is None:
+                return None
+            return {
+                "analysis": {key: value for key, value in row.items() if key != "results"},
+                "results": {
+                    algorithm: {
+                        "execution_time": float(payload["execution_time"]),
+                        "itemsets": [dict(item) for item in payload["itemsets"]],
+                        "rules": [dict(item) for item in payload["rules"]],
+                    }
+                    for algorithm, payload in row["results"].items()
+                },
+            }
+
     session = _new_session()
     try:
         row = session.scalar(
