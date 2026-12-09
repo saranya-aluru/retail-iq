@@ -135,7 +135,7 @@ The existing scripts in `backend/test_*.py` include manual data/API scripts and 
 Set-Location .\backend
 ..\.venv\Scripts\python.exe -m pytest .\tests -v
 ```
-## 👥 Team Members
+## Team Members
 
 | Name | LinkedIn Profile |
 |---|---|
