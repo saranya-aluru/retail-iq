@@ -135,3 +135,10 @@ The existing scripts in `backend/test_*.py` include manual data/API scripts and 
 Set-Location .\backend
 ..\.venv\Scripts\python.exe -m pytest .\tests -v
 ```
+## 👥 Team Members
+
+| Name | LinkedIn Profile |
+|---|---|
+| Shamika Hasini | [![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-blue?logo=linkedin)](https://www.linkedin.com/in/shamika-hasini-656a00381/) |
+| Ananya Maroju | [![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-blue?logo=linkedin)](https://www.linkedin.com/in/ananya-maroju-25551b342/) |
+| Saranya Aluru | [![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-blue?logo=linkedin)](https://www.linkedin.com/in/saranya-aluru-b0bb7a430/) |
